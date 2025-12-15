@@ -35,15 +35,18 @@ defmodule OpenAddressHashmap do
 
   @spec put(OpenAddressHashmap.t(), any(), any()) :: OpenAddressHashmap.t()
   def put(map, key, value) do
+    resize_if_needed(map)
     case find_key_index(map, hash(map, key), value) do
+      {:entry, index} ->
+        new_buckets = put_elem(map.buckets, index, {:entry, key, value})
+        %OpenAddressHashmap{map | buckets: new_buckets, size: map.size + 1}
+
       index ->
-        map.buckets[index] = {:entry, key, value}
-        map.size = map_size + 1
+        new_buckets = put_elem(map.buckets, index, {:entry, key, value})
+        %OpenAddressHashmap{map | buckets: new_buckets, number_of_deleted: map.number_of_deleted - 1, size: map.size + 1}
 
-      {:entry, index} -> map.buckets[index] = {:entry, key, value}
-
-      {:old_bucket, index} -> map.bucket[index] = {:entry, key, value}
     end
+
   end
 
   @spec get(OpenAddressHashmap.t(), any()) :: any()
@@ -51,13 +54,58 @@ defmodule OpenAddressHashmap do
     find_key_value(map, hash(map, key), key)
   end
 
+  @spec update(OpenAddressHashmap.t(), any(), (any() -> :ok)) :: :ok | :error
+  def update(%OpenAddressHashmap{} = map, key, fun) do
+    resize_if_needed(map)
+    do_update(map, key, fun, hash(map, key))
+  end
 
-  defp find_key_value(map, index, key) do
+  defp do_update(map, key, fun, index) when index < capacity do
+    case map.buckets[index] do
+      {:entry, key, value} ->
+        new_value = fun.(value)
+        new_buckets = put_elem(map.buckets, index, {:entry, key, new_value})
+        %OpenAddressHashmap{map | buckets: new_buckets}
+
+      {:entry, _, _} -> do_update(map, key, fun, next_probation_index(index))
+
+      :empty -> :error
+
+      :deleted -> do_update(map, key, fun, next_probation_index(index))
+    end
+  end
+
+  defp do_update(_map, _key, _fun, _index), do: :error
+
+
+  @spec items(OpenAddressHashmap.t()) :: list({any(), any()})
+  def items(%OpenAddressHashmap{buckets: buckets}) do
+      buckets
+      |> Tuple.to_list()
+      |> Enum.reduce([], fn
+        {:entry, k, v}, acc -> [{k, v} | acc]
+
+        _, acc -> acc
+      end)
+      |> Enum.reverse()
+  end
+
+  defp resize_if_needed(%OpenAddressHashmap{} = map) do
+    if map.size + map.number_of_deleted >= @resise_coef * map.capacity do
+      resize(map)
+    end
+  end
+
+
+  defp find_key_value(map, index, key) when index < capacity do
     case map.buckets[index] do
       {:entry, key, value} ->
         value
 
-      {:entry, not_key} ->
+      {:entry, ^key, _} ->
+        find_key_value(map, next_probation_index(index), key)
+
+      {:deleted} ->
         find_key_value(map, next_probation_index(index), key)
 
       {:empty} ->
@@ -66,25 +114,30 @@ defmodule OpenAddressHashmap do
     end
   end
 
-  defp find_key_index(map, index, value, acc) do
-    if acc == :nil, do: :map_is_crowded, else: acc
+  defp find_key_value(_, _, _) do
+    :NOT_FOUND
   end
 
   defp find_key_index(map, index, value, acc) when index < capacity do
     case map.buckets[index] do
-      {:entry, key, value} ->
-        {:entry, index}
+      {:entry, key, _} -> {:entry, index}
 
-      {:entry, key, not_value} ->
-        find_key_index(map, next_probation_index(next), value, acc)
+      {:entry, _, _} ->
+        find_key_index(map, next_probation_index(index), value, acc)
 
-      {:empty} ->
-        index
+      :empty -> acc || index
 
-      {:deleted} ->
-        if acc == :nil, do: acc = index
-        find_key_index(map, next_probation_index(next), value, acc)
+      :deleted ->
+        find_key_index(map, next_probation_index(index), value, acc || index)
     end
+  end
+
+  defp resize(map) do
+    new_map = new(map.capacity * 2)
+    items(map)
+    |> Enum.each(fn {k, v} ->
+      put(new_map, key, value)
+    end)
   end
 
 
