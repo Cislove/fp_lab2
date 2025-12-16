@@ -5,6 +5,9 @@ defprotocol Multiset do
   @doc "Удалить элемент"
   def remove(set, elem)
 
+  @doc "количество элементов"
+  def count(set, elem)
+
   @doc "Фильтрация элементов, оставляет только те, для которых pred == true"
   def filter(set, pred)
 
@@ -17,11 +20,11 @@ defprotocol Multiset do
   @doc "Правая свертка по всем копиям элементов"
   def foldr(set, acc, fun)
 
-  @doc "Моноидное объединение: сумма кратностей"
-  def combine(a, b)
+  # @doc "Моноидное объединение: сумма кратностей"
+  # def combine(a, b)
 
-  @doc "Пустое мультимножество того же типа (нейтральный элемент моноида)"
-  def empty(set)
+  # @doc "Пустое мультимножество того же типа (нейтральный элемент моноида)"
+  # def empty(set)
 
   @doc "Количество всех копий (сумма кратностей)"
   def size(set)
