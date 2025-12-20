@@ -6,8 +6,8 @@ defmodule HashmapMultiset do
   defstruct map: nil
 
   @type t :: %__MODULE__{
-    map: OpenAddressHashmap.t()
-  }
+          map: OpenAddressHashmap.t()
+        }
 
   def new() do
     %HashmapMultiset{map: OpenAddressHashmap.new()}
