@@ -16,13 +16,13 @@ defmodule OpenAddressHashmap do
   defstruct capacity: @initial_size,
             size: 0,
             number_of_deleted: 0,
-            buckets: Tuple.duplicate(:empty, @initial_size)
+            buckets: :array.new(@initial_size, default: :empty)
 
-  @type t :: %OpenAddressHashmap{
+  @type t ::  %__MODULE__{
           capacity: pos_integer(),
           size: non_neg_integer(),
           number_of_deleted: non_neg_integer(),
-          buckets: tuple()
+          buckets: :array.array()
         }
 
   @spec new(pos_integer()) :: OpenAddressHashmap.t()
@@ -30,7 +30,7 @@ defmodule OpenAddressHashmap do
       when is_integer(capacity) and
              capacity > 0 do
     capacity = next_pow2(max(capacity, @initial_size))
-    %OpenAddressHashmap{capacity: capacity, buckets: Tuple.duplicate(:empty, capacity)}
+    %OpenAddressHashmap{capacity: capacity, buckets: :array.new(capacity, {:default, :empty})}
   end
 
   @spec put(OpenAddressHashmap.t(), any(), any()) :: OpenAddressHashmap.t()
@@ -38,12 +38,16 @@ defmodule OpenAddressHashmap do
     map = resize_if_needed(map)
 
     case find_key_index(map, hash(map, key), key, value, nil) do
+      {nil, false} ->
+        map = resize(map)
+        find_key_index(map, hash(map, key), key, value, nil)
+
       {:entry, index} ->
-        new_buckets = put_elem(map.buckets, index, {:entry, key, value})
+        new_buckets = :array.set(index, {:entry, key, value}, map.buckets)
         %OpenAddressHashmap{map | buckets: new_buckets}
 
       {index, was_deleted} ->
-        new_buckets = put_elem(map.buckets, index, {:entry, key, value})
+        new_buckets = :array.set(index, {:entry, key, value}, map.buckets)
         deleted_dec = if was_deleted, do: -1, else: 0
 
         %OpenAddressHashmap{
@@ -70,7 +74,7 @@ defmodule OpenAddressHashmap do
   @spec items(OpenAddressHashmap.t()) :: list({any(), any()})
   def items(%OpenAddressHashmap{buckets: buckets}) do
     buckets
-    |> Tuple.to_list()
+    |> :array.to_list()
     |> Enum.reduce([], fn
       {:entry, k, v}, acc -> [{k, v} | acc]
       _, acc -> acc
@@ -79,10 +83,10 @@ defmodule OpenAddressHashmap do
   end
 
   defp do_update(map, key, fun, index) when index < map.capacity do
-    case elem(map.buckets, index) do
+    case :array.get(index, map.buckets) do
       {:entry, ^key, value} ->
         new_value = fun.(value)
-        new_buckets = put_elem(map.buckets, index, {:entry, key, new_value})
+        new_buckets = :array.set(index, {:entry, key, new_value}, map.buckets)
         {:ok, %OpenAddressHashmap{map | buckets: new_buckets}}
 
       {:entry, _, _} ->
@@ -107,7 +111,7 @@ defmodule OpenAddressHashmap do
   end
 
   defp find_key_value(map, index, key) when index < map.capacity do
-    case elem(map.buckets, index) do
+    case :array.get(index, map.buckets) do
       {:entry, ^key, value} ->
         value
 
@@ -127,7 +131,7 @@ defmodule OpenAddressHashmap do
   end
 
   defp find_key_index(map, index, key, value, acc) when index < map.capacity do
-    case elem(map.buckets, index) do
+    case :array.get(index, map.buckets) do
       {:entry, ^key, _} ->
         {:entry, index}
 
@@ -171,7 +175,7 @@ defmodule OpenAddressHashmap do
   defp do_reduce(_buckets, i, len, acc, _fun) when i >= len, do: acc
 
   defp do_reduce(buckets, i, len, acc, fun) do
-    case elem(buckets, i) do
+    case :array.get(i, buckets) do
       {:entry, k, v} ->
         do_reduce(buckets, i + 1, len, fun.({k, v}, acc), fun)
 
@@ -189,7 +193,7 @@ defmodule OpenAddressHashmap do
   defp do_reduce_right(_buckets, i, acc, _fun) when i < 0, do: acc
 
   defp do_reduce_right(buckets, i, acc, fun) do
-    case elem(buckets, i) do
+    case :array.get(i, buckets) do
       {:entry, k, v} ->
         do_reduce_right(buckets, i - 1, fun.({k, v}, acc), fun)
 

@@ -110,8 +110,8 @@ defimpl Multiset, for: HashmapMultiset do
         %HashmapMultiset{map: map1},
         %HashmapMultiset{map: map2}
       ) do
-    with {:ok} <- all_elements_equals?(map1, map2),
-         {:ok} <- all_elements_equals?(map2, map1) do
+    with :ok <- all_elements_equals?(map1, map2),
+         :ok <- all_elements_equals?(map2, map1) do
       true
     else
       _ -> false
@@ -119,11 +119,14 @@ defimpl Multiset, for: HashmapMultiset do
   end
 
   defp all_elements_equals?(%OpenAddressHashmap{} = from_map, %OpenAddressHashmap{} = to_map) do
-    Hashmap.reduce(from_map, {:ok}, fn {k, v}, acc ->
-      cond do
-        acc == :error -> :error
-        Hashmap.get(to_map, k) == v -> {:ok}
-        true -> :error
+    Hashmap.reduce(from_map, :ok, fn {k, v}, acc ->
+      if acc == :error do
+        :error
+      else
+        case Hashmap.get(to_map, k) do
+          ^v -> :ok
+          _ -> :error
+        end
       end
     end)
   end
