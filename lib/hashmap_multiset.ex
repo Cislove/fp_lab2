@@ -5,37 +5,47 @@ defmodule HashmapMultiset do
 
   defstruct map: nil
 
+  @type t :: %__MODULE__{
+    map: OpenAddressHashmap.t()
+  }
+
   def new() do
     %HashmapMultiset{map: OpenAddressHashmap.new()}
   end
-
 end
 
 defimpl Monoid, for: HashmapMultiset do
-  def combine(%HashmapMultiset{map: map1},
-              %HashmapMultiset{map: map2}) do
-    new_map = OpenAddressHashmap.reduce(map1, OpenAddressHashmap.new(), fn {key, value}, acc ->
-      OpenAddressHashmap.put(acc, key, value)
-    end)
+  def combine(
+        %HashmapMultiset{map: map1},
+        %HashmapMultiset{map: map2}
+      ) do
+    new_map =
+      OpenAddressHashmap.reduce(map1, OpenAddressHashmap.new(), fn {key, value}, acc ->
+        OpenAddressHashmap.put(acc, key, value)
+      end)
 
-    new_map = OpenAddressHashmap.reduce(map2, new_map, fn {key, value}, acc ->
-      current = case OpenAddressHashmap.get(acc, key) do
-        :NOT_FOUND -> 0
-        n -> n
-      end
-      OpenAddressHashmap.put(acc, key, current + value)
-    end)
+    new_map =
+      OpenAddressHashmap.reduce(map2, new_map, fn {key, value}, acc ->
+        current =
+          case OpenAddressHashmap.get(acc, key) do
+            :NOT_FOUND -> 0
+            n -> n
+          end
+
+        OpenAddressHashmap.put(acc, key, current + value)
+      end)
 
     %HashmapMultiset{map: new_map}
   end
 
   def empty(%HashmapMultiset{} = _ms) do
-      %HashmapMultiset{map: OpenAddressHashmap.new()}
+    %HashmapMultiset{map: OpenAddressHashmap.new()}
   end
 end
 
 defimpl Multiset, for: HashmapMultiset do
   alias OpenAddressHashmap, as: Hashmap
+
   def add(%HashmapMultiset{map: map} = ms, elem) do
     new_map = Hashmap.put(map, elem, count(ms, elem) + 1)
     %HashmapMultiset{ms | map: new_map}
@@ -48,36 +58,36 @@ defimpl Multiset, for: HashmapMultiset do
     end
   end
 
-
   def count(%HashmapMultiset{map: map}, elem) do
-      case Hashmap.get(map, elem) do
+    case Hashmap.get(map, elem) do
       :NOT_FOUND -> 0
       n -> n
     end
   end
 
   def filter(%HashmapMultiset{map: map}, compare_function) do
-    new_map = Hashmap.reduce(map, Hashmap.new(), fn {k, v}, acc ->
-      if compare_function.({k, v}), do: Hashmap.put(acc, k, v), else: acc
-    end)
+    new_map =
+      Hashmap.reduce(map, Hashmap.new(), fn {k, v}, acc ->
+        if compare_function.({k, v}), do: Hashmap.put(acc, k, v), else: acc
+      end)
 
     %HashmapMultiset{map: new_map}
   end
 
   def map(%HashmapMultiset{map: map}, fun) do
-    new_map = Hashmap.reduce(map, Hashmap.new(), fn {value, count}, acc ->
-      new_value = fun.(value)
-      case Hashmap.get(acc, new_value) do
-        :NOT_FOUND -> Hashmap.put(acc, new_value, count)
+    new_map =
+      Hashmap.reduce(map, Hashmap.new(), fn {value, count}, acc ->
+        new_value = fun.(value)
 
-        x -> Hashmap.put(acc, new_value, count + x)
-      end
-    end)
+        case Hashmap.get(acc, new_value) do
+          :NOT_FOUND -> Hashmap.put(acc, new_value, count)
+          x -> Hashmap.put(acc, new_value, count + x)
+        end
+      end)
 
     %HashmapMultiset{map: new_map}
   end
 
-  @spec foldl(%HashmapMultiset{}, any(), (any(), any() -> any())) :: any()
   def foldl(%HashmapMultiset{map: map}, acc, fun) do
     Hashmap.reduce(map, acc, fun)
   end
@@ -97,8 +107,9 @@ defimpl Multiset, for: HashmapMultiset do
   end
 
   def equals?(
-    %HashmapMultiset{map: map1},
-    %HashmapMultiset{map: map2}) do
+        %HashmapMultiset{map: map1},
+        %HashmapMultiset{map: map2}
+      ) do
     with {:ok} <- allElementsEquals?(map1, map2),
          {:ok} <- allElementsEquals?(map2, map1) do
       true
@@ -106,6 +117,7 @@ defimpl Multiset, for: HashmapMultiset do
       _ -> false
     end
   end
+
   defp allElementsEquals?(%OpenAddressHashmap{} = from_map, %OpenAddressHashmap{} = to_map) do
     Hashmap.reduce(from_map, {:ok}, fn {k, v}, acc ->
       cond do

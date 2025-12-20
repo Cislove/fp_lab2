@@ -93,6 +93,7 @@ defmodule OpenAddressHashmapTest do
 
       assert map.capacity > initial_capacity
       assert map.size == 7
+
       Enum.each(1..7, fn i ->
         assert OpenAddressHashmap.get(map, i) == i * 10
       end)
@@ -106,6 +107,7 @@ defmodule OpenAddressHashmapTest do
 
       assert map.size == 20
       assert map.capacity >= 32
+
       Enum.each(1..20, fn i ->
         assert OpenAddressHashmap.get(map, i) == i
       end)

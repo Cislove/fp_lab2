@@ -73,5 +73,4 @@ defmodule MultisetUnitTest do
       assert Multiset.count(ms, "banana") == 1
     end
   end
-
 end

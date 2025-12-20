@@ -17,7 +17,7 @@ defmodule MonoidUnitTest do
 
   describe "Проверка на то, что структура моноид" do
     property "нейтральный элемент работает при левом объединении" do
-      check all ms <- multiset_generator() do
+      check all(ms <- multiset_generator()) do
         empty = Monoid.empty(ms)
         result = Monoid.combine(empty, ms)
         assert multiset_equal?(result, ms)
@@ -25,7 +25,7 @@ defmodule MonoidUnitTest do
     end
 
     property "нейтральный элемент работает при правом объединении" do
-      check all ms <- multiset_generator() do
+      check all(ms <- multiset_generator()) do
         empty = Monoid.empty(ms)
         result = Monoid.combine(ms, empty)
         assert multiset_equal?(result, ms)
@@ -33,9 +33,11 @@ defmodule MonoidUnitTest do
     end
 
     property "проверка ассоциативности" do
-      check all ms1 <- multiset_generator(),
-                ms2 <- multiset_generator(),
-                ms3 <- multiset_generator() do
+      check all(
+              ms1 <- multiset_generator(),
+              ms2 <- multiset_generator(),
+              ms3 <- multiset_generator()
+            ) do
         left = Monoid.combine(Monoid.combine(ms1, ms2), ms3)
         right = Monoid.combine(ms1, Monoid.combine(ms2, ms3))
         assert multiset_equal?(left, right)
