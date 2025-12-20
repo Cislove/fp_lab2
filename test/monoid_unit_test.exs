@@ -44,8 +44,8 @@ defmodule MonoidUnitTest do
   end
 
   defp multiset_equal?(ms1, ms2) do
-    items1 = OpenAddressHashmap.items(ms1.map) |> Enum.sort()
-    items2 = OpenAddressHashmap.items(ms2.map) |> Enum.sort()
-    items1 == items2
+    map1 = Multiset.foldl(ms1, %{}, fn {k, v}, acc -> Map.put(acc, k, v) end)
+    map2 = Multiset.foldl(ms2, %{}, fn {k, v}, acc -> Map.put(acc, k, v) end)
+    map1 == map2
   end
 end

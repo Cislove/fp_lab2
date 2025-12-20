@@ -152,4 +152,36 @@ defmodule OpenAddressHashmap do
     Stream.iterate(1, &(&1 * 2))
     |> Enum.find(&(&1 >= n))
   end
+
+  @spec reduce(OpenAddressHashmap.t(), any(), (any(), any() -> any())) :: any()
+  def reduce(%OpenAddressHashmap{buckets: buckets, capacity: capacity} = _map, acc, fun) when is_function(fun, 2) do
+    do_reduce(buckets, 0, capacity, acc, fun)
+  end
+
+  defp do_reduce(_buckets, i, len, acc, _fun) when i >= len, do: acc
+  defp do_reduce(buckets, i, len, acc, fun) do
+    case :erlang.element(i + 1, buckets) do
+      {:entry, k, v} ->
+        do_reduce(buckets, i + 1, len, fun.({k, v}, acc), fun)
+
+      _ ->
+        do_reduce(buckets, i + 1, len, acc, fun)
+    end
+  end
+
+  @spec reduce_right(OpenAddressHashmap.t(), any(), (any(), any() -> any())) :: any()
+  def reduce_right(%OpenAddressHashmap{buckets: buckets, capacity: capacity} = _map, acc, fun) when is_function(fun, 2) do
+    do_reduce_right(buckets, capacity - 1, acc, fun)
+  end
+
+  defp do_reduce_right(_buckets, i, acc, _fun) when i < 0, do: acc
+  defp do_reduce_right(buckets, i, acc, fun) do
+    case :erlang.element(i + 1, buckets) do
+      {:entry, k, v} ->
+        do_reduce_right(buckets, i - 1, fun.({k, v}, acc), fun)
+
+      _ ->
+        do_reduce_right(buckets, i - 1, acc, fun)
+    end
+  end
 end
