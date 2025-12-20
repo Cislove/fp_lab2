@@ -1,14 +1,13 @@
 defmodule OpenAddressHashmap do
   @moduledoc """
   Хеш-таблица с открытой адресацией, характеристики:
-  - линейное пробирование с шагом == 1
+  - пробирование через двойное хеширование
   - пороговой коэффициент загрузки таблицы при преодолении которого
     происходит уввелечение таблицы == 0.7
   - размер по умочанию == 8 и должен быть степенью двойки
   """
 
   @resise_coef 0.7
-  @probing_step 1
   @initial_size 8
 
   @type bucket :: {:entry, any(), any()} | :deleted | :empty
@@ -18,7 +17,7 @@ defmodule OpenAddressHashmap do
             number_of_deleted: 0,
             buckets: :array.new(@initial_size, default: :empty)
 
-  @type t ::  %__MODULE__{
+  @type t :: %__MODULE__{
           capacity: pos_integer(),
           size: non_neg_integer(),
           number_of_deleted: non_neg_integer(),
@@ -37,10 +36,11 @@ defmodule OpenAddressHashmap do
   def put(map, key, value) do
     map = resize_if_needed(map)
 
-    case find_key_index(map, hash(map, key), key, value, nil) do
+    case find_key_index(map, next_probation_index(map, key, 0), key, value, nil, 0) do
       {nil, false} ->
-        map = resize(map)
-        find_key_index(map, hash(map, key), key, value, nil)
+        map
+        |> resize()
+        |> put(key, value)
 
       {:entry, index} ->
         new_buckets = :array.set(index, {:entry, key, value}, map.buckets)
@@ -61,14 +61,14 @@ defmodule OpenAddressHashmap do
 
   @spec get(OpenAddressHashmap.t(), any()) :: any()
   def get(map, key) do
-    find_key_value(map, hash(map, key), key)
+    find_key_value(map, next_probation_index(map, key, 0), key, 0)
   end
 
   @spec update(OpenAddressHashmap.t(), any(), (any() -> any())) ::
           {:ok, OpenAddressHashmap.t()} | :error
   def update(%OpenAddressHashmap{} = map, key, fun) do
     map = resize_if_needed(map)
-    do_update(map, key, fun, hash(map, key))
+    do_update(map, key, fun, next_probation_index(map, key, 0), 0)
   end
 
   @spec items(OpenAddressHashmap.t()) :: list({any(), any()})
@@ -82,7 +82,8 @@ defmodule OpenAddressHashmap do
     |> Enum.reverse()
   end
 
-  defp do_update(map, key, fun, index) when index < map.capacity do
+  defp do_update(map, key, fun, index, number_of_iteration)
+       when number_of_iteration < map.capacity do
     case :array.get(index, map.buckets) do
       {:entry, ^key, value} ->
         new_value = fun.(value)
@@ -90,17 +91,29 @@ defmodule OpenAddressHashmap do
         {:ok, %OpenAddressHashmap{map | buckets: new_buckets}}
 
       {:entry, _, _} ->
-        do_update(map, key, fun, next_probation_index(index, map.capacity))
+        do_update(
+          map,
+          key,
+          fun,
+          next_probation_index(map, key, number_of_iteration + 1),
+          number_of_iteration + 1
+        )
 
       :empty ->
         :error
 
       :deleted ->
-        do_update(map, key, fun, next_probation_index(index, map.capacity))
+        do_update(
+          map,
+          key,
+          fun,
+          next_probation_index(map, key, number_of_iteration + 1),
+          number_of_iteration + 1
+        )
     end
   end
 
-  defp do_update(_map, _key, _fun, _index), do: :error
+  defp do_update(_map, _key, _fun, _index, _number_of_iteration), do: :error
 
   defp resize_if_needed(%OpenAddressHashmap{} = map) do
     if map.size + map.number_of_deleted >= @resise_coef * map.capacity do
@@ -110,56 +123,95 @@ defmodule OpenAddressHashmap do
     end
   end
 
-  defp find_key_value(map, index, key) when index < map.capacity do
+  defp find_key_value(map, index, key, number_of_iteration)
+       when number_of_iteration < map.capacity do
     case :array.get(index, map.buckets) do
       {:entry, ^key, value} ->
         value
 
       {:entry, _, _} ->
-        find_key_value(map, next_probation_index(index, map.capacity), key)
+        find_key_value(
+          map,
+          next_probation_index(map, key, number_of_iteration + 1),
+          key,
+          number_of_iteration + 1
+        )
 
       :deleted ->
-        find_key_value(map, next_probation_index(index, map.capacity), key)
+        find_key_value(
+          map,
+          next_probation_index(map, key, number_of_iteration + 1),
+          key,
+          number_of_iteration + 1
+        )
 
       :empty ->
         :NOT_FOUND
     end
   end
 
-  defp find_key_value(_, _, _) do
+  defp find_key_value(_, _, _, _) do
     :NOT_FOUND
   end
 
-  defp find_key_index(map, index, key, value, acc) when index < map.capacity do
+  defp find_key_index(map, index, key, value, acc, number_of_iteration)
+       when number_of_iteration < map.capacity do
     case :array.get(index, map.buckets) do
       {:entry, ^key, _} ->
         {:entry, index}
 
       {:entry, _, _} ->
-        find_key_index(map, next_probation_index(index, map.capacity), key, value, acc)
+        find_key_index(
+          map,
+          next_probation_index(map, key, number_of_iteration + 1),
+          key,
+          value,
+          acc,
+          number_of_iteration + 1
+        )
 
       :empty ->
         {acc || index, acc != nil}
 
       :deleted ->
-        find_key_index(map, next_probation_index(index, map.capacity), key, value, acc || index)
+        find_key_index(
+          map,
+          next_probation_index(map, key, number_of_iteration + 1),
+          key,
+          value,
+          acc || index,
+          number_of_iteration + 1
+        )
     end
   end
 
-  defp find_key_index(_, _, _, _, acc), do: {acc, acc != nil}
+  defp find_key_index(_, _, _, _, acc, _), do: {acc, acc != nil}
 
   defp resize(map) do
     new_map = new(map.capacity * 2)
 
-    Enum.reduce(items(map), new_map, fn {key, value}, m ->
-      put(m, key, value)
-    end)
+    do_resize(map, 0, new_map)
   end
 
-  defp next_probation_index(index, capacity), do: rem(index + @probing_step, capacity)
+  defp do_resize(map, i, acc) when i >= map.capacity, do: acc
+
+  defp do_resize(map, i, acc) do
+    case :array.get(i, map.buckets) do
+      {:entry, k, v} ->
+        do_resize(map, i + 1, put(acc, k, v))
+
+      _ ->
+        do_resize(map, i + 1, acc)
+    end
+  end
+
+  defp next_probation_index(map, key, number_of_iteration),
+    do: rem(hash(map, key) + number_of_iteration * hash2(map, key), map.capacity)
 
   @spec hash(OpenAddressHashmap.t(), any()) :: any()
   defp hash(map, key), do: :erlang.phash2(key, map.capacity)
+
+  defp hash2(map, key), do: 1 + rem(:erlang.phash2(key, map.capacity - 1), map.capacity - 1)
 
   defp next_pow2(n) when n > 0 do
     Stream.iterate(1, &(&1 * 2))
@@ -167,38 +219,19 @@ defmodule OpenAddressHashmap do
   end
 
   @spec reduce(OpenAddressHashmap.t(), any(), (any(), any() -> any())) :: any()
-  def reduce(%OpenAddressHashmap{buckets: buckets, capacity: capacity} = _map, acc, fun)
+  def reduce(%OpenAddressHashmap{} = map, acc, fun)
       when is_function(fun, 2) do
-    do_reduce(buckets, 0, capacity, acc, fun)
-  end
-
-  defp do_reduce(_buckets, i, len, acc, _fun) when i >= len, do: acc
-
-  defp do_reduce(buckets, i, len, acc, fun) do
-    case :array.get(i, buckets) do
-      {:entry, k, v} ->
-        do_reduce(buckets, i + 1, len, fun.({k, v}, acc), fun)
-
-      _ ->
-        do_reduce(buckets, i + 1, len, acc, fun)
-    end
+    map
+    |> items()
+    |> Enum.reduce(acc, fn elem, acc -> fun.(elem, acc) end)
   end
 
   @spec reduce_right(OpenAddressHashmap.t(), any(), (any(), any() -> any())) :: any()
-  def reduce_right(%OpenAddressHashmap{buckets: buckets, capacity: capacity} = _map, acc, fun)
+  def reduce_right(%OpenAddressHashmap{} = map, acc, fun)
       when is_function(fun, 2) do
-    do_reduce_right(buckets, capacity - 1, acc, fun)
-  end
-
-  defp do_reduce_right(_buckets, i, acc, _fun) when i < 0, do: acc
-
-  defp do_reduce_right(buckets, i, acc, fun) do
-    case :array.get(i, buckets) do
-      {:entry, k, v} ->
-        do_reduce_right(buckets, i - 1, fun.({k, v}, acc), fun)
-
-      _ ->
-        do_reduce_right(buckets, i - 1, acc, fun)
-    end
+    map
+    |> items()
+    |> Enum.reverse()
+    |> Enum.reduce(acc, fn elem, acc -> fun.(elem, acc) end)
   end
 end
