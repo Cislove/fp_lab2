@@ -171,7 +171,7 @@ defmodule OpenAddressHashmap do
   defp do_reduce(_buckets, i, len, acc, _fun) when i >= len, do: acc
 
   defp do_reduce(buckets, i, len, acc, fun) do
-    case :erlang.element(i + 1, buckets) do
+    case elem(buckets, i) do
       {:entry, k, v} ->
         do_reduce(buckets, i + 1, len, fun.({k, v}, acc), fun)
 
@@ -189,7 +189,7 @@ defmodule OpenAddressHashmap do
   defp do_reduce_right(_buckets, i, acc, _fun) when i < 0, do: acc
 
   defp do_reduce_right(buckets, i, acc, fun) do
-    case :erlang.element(i + 1, buckets) do
+    case elem(buckets, i) do
       {:entry, k, v} ->
         do_reduce_right(buckets, i - 1, fun.({k, v}, acc), fun)
 
