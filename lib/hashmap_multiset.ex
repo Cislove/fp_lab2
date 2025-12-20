@@ -9,7 +9,7 @@ defmodule HashmapMultiset do
           map: OpenAddressHashmap.t()
         }
 
-  def new() do
+  def new do
     %HashmapMultiset{map: OpenAddressHashmap.new()}
   end
 end
@@ -110,15 +110,15 @@ defimpl Multiset, for: HashmapMultiset do
         %HashmapMultiset{map: map1},
         %HashmapMultiset{map: map2}
       ) do
-    with {:ok} <- allElementsEquals?(map1, map2),
-         {:ok} <- allElementsEquals?(map2, map1) do
+    with {:ok} <- all_elements_equals?(map1, map2),
+         {:ok} <- all_elements_equals?(map2, map1) do
       true
     else
       _ -> false
     end
   end
 
-  defp allElementsEquals?(%OpenAddressHashmap{} = from_map, %OpenAddressHashmap{} = to_map) do
+  defp all_elements_equals?(%OpenAddressHashmap{} = from_map, %OpenAddressHashmap{} = to_map) do
     Hashmap.reduce(from_map, {:ok}, fn {k, v}, acc ->
       cond do
         acc == :error -> :error
